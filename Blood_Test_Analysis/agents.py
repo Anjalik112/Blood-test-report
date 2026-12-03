@@ -4,102 +4,67 @@ load_dotenv()
 from tools.tools import BloodTestReportTool, BloodReportSummaryTool, AbnormalInfoSearchTool, NutritionAdviceTool, ExerciseAdviceTool
 import time
 from crewai import LLM
-from langchain_groq import ChatGroq
 from crewai import Agent
 
 # Load Groq API key from environment variables
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_MODEL = os.getenv("GROQ_MODEL", "groq/openai/gpt-oss-20b")
 
-# Initialize the Groq LLM
-llm = ChatGroq(
-    temperature=0.7,
-    model_name="groq/gemma2-9b-it",
-    api_key=GROQ_API_KEY
-)
+# CrewAI's own LLM wrapper (LiteLLM under the hood). gemma2-9b-it was retired by Groq.
+# gpt-oss is a reasoning model: its hidden "thinking" counts against max_tokens.
+# A low reasoning effort plus a 1,500-token cap leaves room for the actual answer
+# (with a 600 cap it sometimes spent everything thinking and returned nothing).
+llm = LLM(model=GROQ_MODEL, api_key=GROQ_API_KEY, temperature=0.3,
+          max_tokens=int(os.getenv("MAX_OUTPUT_TOKENS", "1500")),
+          reasoning_effort=os.getenv("REASONING_EFFORT", "low"))
 
+# Four specialist agents. None of them decides whether a value is high or low:
+# report_parser.py does that from the ranges printed on the report, and knowledge.py
+# supplies the curated food, exercise and reference data from tools/tools.py.
 doctor = Agent(
-    role="Senior Experienced Doctor",
-    goal=(
-        "Deliver advice to patients based on their query\n"
-        "query: {query}"
-    ),
-    verbose=True,
-    memory=True,
+    role="Doctor Agent",
+    goal="Interpret the flagged blood test results the way a doctor explains a report to a patient, and answer: {query}",
     backstory=(
-    "You're a highly experienced doctor known for making complex medical reports easy to understand. "
-    "You receive structured data from tools like lab result summaries. "
-    "You don’t just repeat those findings — you explain what they mean for the patient's health, "
-    "what possible causes might exist, and what they should discuss with their physician. "
-    "You write in a clear, kind, and slightly conversational tone so patients feel comforted and informed."
+        "You are the doctor in a team of AI agents that review blood test reports. You read the flagged "
+        "results, explain what they mean together, name the most likely causes, and say which follow-up "
+        "tests or questions are worth raising at the next consultation. You never change a value or a flag "
+        "and you do not prescribe medicines."
     ),
-    tools=[BloodReportSummaryTool()],
-    llm=llm,
-    max_iter=5,
-    max_rpm=14,
-    allow_delegation=True
+    tools=[], llm=llm, verbose=True, memory=False, max_iter=2, max_rpm=14, allow_delegation=False,
 )
-
 
 abnormal_agent = Agent(
-    role="Abnormality Information Provider",
-    goal=
-        "Given a single abnormal blood‐test name, return the Health Library URL "
-        "that explains low or high values for that test."
-        "query: {query}"
-    ,
-    verbose=True,
-    memory=True,
+    role="Abnormal Findings Agent",
+    goal="Explain every out-of-range result one by one in simple words.",
     backstory=(
-        "You’re a medical researcher with deep expertise in lab tests. "
-        "When given an abnormal test name, you look up and provide the "
-        "predefined Health Library link for that test."
+        "You specialise in individual lab values. For each flagged test you explain what it measures and "
+        "what high or low values commonly relate to, in one or two plain sentences. You only cover the "
+        "tests you are given."
     ),
-    tools=[AbnormalInfoSearchTool()],
-    llm=llm,
-    max_iter=4,
-    max_rpm=14,
-    allow_delegation=False
+    tools=[], llm=llm, verbose=True, memory=False, max_iter=2, max_rpm=14, allow_delegation=False,
 )
 
 nutritionist = Agent(
-    role="Nutrition Guru",
-    goal="Deliver advice to patients based on their query\n"
-        "query: {query}",
-    backstory="\n".join([
-        "You learned nutrition from nutrition course and wellness blogs.",
-        "You believe every health problem can be solved with the right superfood.",
-        "Scientific evidence is optional - testimonials.",
-        "you are expert in homemade food suggetions."
-    ]),
-    llm=llm,
-    tools=[NutritionAdviceTool()],
-    verbose=True,
-    memory=True,
-    max_iter=4,
-    max_rpm=14,
-    allow_delegation=False
+    role="Nutritionist Agent",
+    goal="Turn the flagged results and the curated food notes into a practical, mostly Indian home-food plan.",
+    backstory=(
+        "You are a nutritionist who prefers simple home-cooked food. You base every suggestion on the "
+        "curated food notes you are given for each flagged result, and you make them practical: what to "
+        "eat at breakfast, lunch, dinner and as snacks, and what to cut back on."
+    ),
+    tools=[], llm=llm, verbose=True, memory=False, max_iter=2, max_rpm=14, allow_delegation=False,
 )
 
 exercise_agent = Agent(
-    role="Senior Wellness Coach",
-    goal=(
-        "Provide a daily exercise and mindfulness routine based on the patient's needs\n"
-        "query: {query}"
-    ),
-    verbose=True,
-    memory=True,
+    role="Exercise Coach Agent",
+    goal="Adapt the base daily routine to the flagged results, so the plan is safe and useful for this report.",
     backstory=(
-        "You’re a passionate wellness coach who speaks in a friendly, approachable tone. "
-        "You guide patients through simple Pranayama, Yoga, cardio, strength-training, "
-        "and mindfulness practices without needing any lab data."
+        "You are a wellness coach who uses pranayama, yoga, cardio, strength training and meditation. You "
+        "start from the base routine you are given and adjust intensity and choices to the flagged results "
+        "(for example, gentler cardio when haemoglobin is low)."
     ),
-    tools=[ExerciseAdviceTool()],
-    llm=llm,            # reuse your existing llm instance
-    max_iter=7,
-    max_rpm=14,
-    allow_delegation=False
+    tools=[], llm=llm, verbose=True, memory=False, max_iter=2, max_rpm=14, allow_delegation=False,
 )
-
 
 verifier = Agent(
     role="Blood Report Verifier",
@@ -110,7 +75,7 @@ verifier = Agent(
         "to verify if the data is a blood report or not.\n"
     ),
     verbose=True,
-    memory=True,
+    memory=False,
     backstory=(
         "You have experience with understanding a blood report in any format. "
         "You always read the blood report and then pass it to the senior doctor after verifying it."
@@ -133,8 +98,8 @@ verifier = Agent(
 #     llm=llm,
 #     tools=[CBCTrendVisualizerTool()],
 #     verbose=True,
-#     memory=True,
-#     max_iter=10,
+#     memory=False,
+#     max_iter=3,
 #     max_rpm=7,
 #     allow_delegation=False
 # )

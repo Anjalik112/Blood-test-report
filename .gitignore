@@ -17,3 +17,7 @@ env/
 
 # Environment files
 .env
+
+venv/
+__pycache__/
+.env

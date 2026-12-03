@@ -37,145 +37,84 @@ def create_task(
 # Rewritten help_patients task:
 # - Original task gave comedic and potentially unsafe advice.
 # - Now provides real medical summary and analysis goals.
+COMMON = """
+Blood test results, parsed and flagged by code using the ranges printed on the report.
+Treat every value and flag as correct; never change them or add tests that are not listed.
+
+All results:
+{findings_table}
+
+Out of range or exactly on a limit:
+{abnormal_list}
+"""
+
 help_patients = create_task(
-    description="""
-You are provided with a patient’s full blood test report:
+    description=COMMON + """
+The user asked: "{query}"
 
-{report_text}
-
-Steps to follow:
-
-1. Call the `blood_report_summary` tool on the report text.  
-2. From its output, extract:
-   - `full_summary` (the line‑by‑line CBC results with Normal/High/Low flags)  
-   - `details` (the list of strings for each abnormal test, e.g. ["Lymphocytes → elevation", …])  
-3. Construct your final answer exactly in this structure:
-   a) **Full CBC Summary:**  
-      <insert full_summary from the tool>  
-   b) **⚠️ Abnormalities Detected:**  
-      <comma‑separated list of test names from `details`, always including the flags (e.g., "Lymphocytes → elevation")>  
-   c) **🩺 Interpretation (1–2 lines):**  
-      A brief explanation of what these abnormalities collectively suggest (e.g., possible infection, inflammation, allergy, or nutritional deficiency).
-
-Tone:
-- Kind, simple, and conversational as if speaking to a non‑medical patient.
-- Begin with “Dear `user_name`,” and end with a gentle suggestion to discuss with their physician.
-
-IMPORTANT:
-- Do NOT re‑parse the text yourself—use exactly the outputs from `blood_report_summary`.
-- Do NOT include anything beyond the three sections above.
-- Ensure the abnormalities list **always retains both the test name and its flag** as returned.
+As the Doctor Agent, write for the person who owns this report:
+1. Overall picture in one or two sentences.
+2. What the out-of-range results mean together, and the most likely causes.
+3. Two or three follow-up tests or questions worth raising at the next consultation.
+Speak directly and confidently, like a doctor explaining a report. Under 170 words.
 """,
-    expected_output=(
-        "Dear `user_name`,\n\n"
-        "🩸Full CBC Summary:\n"
-        "<full_summary from blood_report_summary>\n\n"
-        "⚠️Abnormalities Detected:\n"
-        "`details` (include test names with flags)\n\n"
-        "🩺Interpretation:\n"
-        "<1–2 sentence explanation>\n"
-    ),
+    expected_output="A doctor-style interpretation: overall picture, likely causes, follow-up tests. Under 170 words.",
     agent=doctor,
 )
 
+question_task = create_task(
+    description=COMMON + """
+The user asked one specific question: "{query}"
 
+As the Doctor Agent, answer only this question, directly, in 1 to 4 sentences.
+Use the results above and quote the value, unit and reference range when they are relevant.
+If the question cannot be answered from these results, say so in one sentence.
+Do not add a general interpretation of the whole report.
+""",
+    expected_output="A direct answer to the user's question in 1 to 4 sentences.",
+    agent=doctor,
+)
 
 abnormal_task = create_task(
-    description="""
-You are given:
-- `details`: a list of abnormal test detail strings (e.g., "Lymphocytes → elevation").
-
-Your task:
-
-1. Begin with the heading: `⚠️Abnormalities Detected:` followed by a friendly 1-liner.
-
-2. For each entry in `details` (which is always a **string**, not a dictionary), extract:
-   - the test name
-   - the abnormality type (e.g., elevation or deficiency)
-
-3. For each test:
-   - Generate a bullet point in the format: `- <TestName> (<flag>): <brief explanation>`
-   - Use clinical reasoning (in simple, non-technical words) to explain the significance of the abnormality.
-
-4. Then, call `abnormal_info_search(details=...)` with the exact same string list.
-   - This tool returns a list of `TestName: URL` mappings.
-   - Paste the tool's output **verbatim**, under the heading: `🔗 Resources for Understanding`
-
-⚠️ Rules:
-- The `details` input will **always be a list of strings**, like `"Neutrophils → elevation"`, **not dictionaries**.
-- Do **not** modify or format the tool's output.
-- Do **not** include the raw `details` list in the final answer.
-- The output must feel like a helpful summary followed by reference links.
+    description=COMMON + """
+As the Abnormal Findings Agent, write one bullet per out-of-range result:
+- <Test> (<value> <unit>, <low/high/at limit>): <what the test measures and what such a value commonly relates to>
+If nothing is out of range, say so in one sentence. Under 130 words. Do not add links.
 """,
-    expected_output=(
-        "⚠️Abnormalities Detected:\n"
-        "- <TestName> (<flag>): <brief explanation>\n"
-        "- ...\n\n"
-        "🔗 Resources for Understanding:\n"
-        "<abnormal_info_search tool's output>\n\n"
-    ),
+    expected_output="One bullet per out-of-range result. Under 130 words.",
     agent=abnormal_agent,
 )
 
-
-
-
-
 nutrition_analysis = create_task(
-    description="""
-You have two inputs:
+    description=COMMON + """
+Curated food notes for each flagged result (from the project's nutrition knowledge base):
+{nutrition_notes}
 
-1. `full_summary`: the exact text output from the `blood_report_summary` tool.  
-2. `details`: a list of abnormal test detail strings from `blood_report_summary`.  
+The user asked: "{query}"
 
-Your task:
-
-1. Call the `nutrition_advice` tool exactly once, passing:
-   - `details`: the list of abnormal test detail strings  
-
-2. Then produce a single, combined final answer containing **exactly** these sections, in this order:
-
----
-
-🥗 Personalized Nutrition Recommendations: 
-<insert the output returned by `nutrition_advice`>  
-
-🧃 General Wellness Tips:
-End with 1–2 friendly, general health tips not specific to the report — such as hydration, seasonal fruits, or reducing processed foods.  
-These should be short, practical, and helpful for most people.
+As the Nutritionist Agent, answer the question if it is about food, and turn these notes into a simple plan:
+- Breakfast, Lunch, Dinner, Snacks: one line each with specific foods drawn from the notes.
+- Eat more of: 3 to 5 items.  Cut back on: 2 to 4 items.
+- Protein: aim for about 1.2 g per kg of body weight per day.
+Under 170 words.
 """,
-    expected_output=(
-        "🥗 Personalized Nutrition Recommendations:\n"
-        "<nutrition_advice tool's output>\n\n"
-        "🧃 General Wellness Tips:\n"
-        "<1–2 friendly, general health suggestions>"
-    ),
+    expected_output="A meal-by-meal plan with eat-more and cut-back lists. Under 170 words.",
     agent=nutritionist,
 )
 
-
 exercise_routine = create_task(
-    description="""
-When a user asks for a daily exercise or wellness routine:
+    description=COMMON + """
+Base daily routine (from the project's exercise knowledge base):
+{exercise_base}
 
-1. Ignore any lab reports or other medical inputs.
-2. Call the `exercise_advice` tool exactly once, with no arguments.
-   - Note: this tool will also fetch top yoga websites and YouTube videos via the Serper API if `SERPER_API_KEY` is set.
-3. Present its output verbatim under a clear, emoji‑headed section.
+The user asked: "{query}"
 
-Format your final answer exactly as follows:
-
-🏋️‍♂️ Daily Routine & Wellness Plan**  
-<unmodified output from `exercise_advice` — including any “top 1 Yoga Practice Websites” or “Top 1 Yoga Practice YouTube Videos” sections>
-
-Important:
-- Do NOT add, remove, or rephrase any lines.
-- Preserve bullet points, emojis, and any external‑links sections intact.
+As the Exercise Coach Agent, answer the question if it is about exercise, and adapt this routine to the flagged results:
+- Keep the same sections (pranayama, yoga, cardio, strength, meditation, hydration and rest).
+- For each section give the adjusted duration and intensity, and say briefly why when a flagged result changes it.
+Under 170 words.
 """,
-    expected_output=(
-        "🏋️‍♂️ Daily Routine & Wellness Plan\n"
-        "<full, verbatim output of the exercise_advice tool, including Serper‑fetched links if available>"
-    ),
+    expected_output="The base routine adapted to the flagged results, section by section. Under 170 words.",
     agent=exercise_agent,
 )
 

@@ -1,113 +1,164 @@
+"""Runs the four specialist agents on a parsed, flagged blood report.
 
-from crewai import Crew
-from task import help_patients, nutrition_analysis, exercise_routine, abnormal_task, verification
-from agents import doctor, nutritionist, exercise_agent, abnormal_agent, verifier
-from Blood_Test_Analysis.tools.tools import (
-    BloodTestReportTool,
-    BloodReportSummaryTool,
-    AbnormalInfoSearchTool,
-    NutritionAdviceTool,
-    ExerciseAdviceTool
-)
+Pipeline:
+  1. report_parser.py   - parse every result and flag it against the report's own ranges (code, not LLM)
+  2. knowledge.py       - look up the curated food notes, exercise routine and reference links (code)
+  3. agents, one by one - Doctor, Abnormal Findings, Nutritionist, Exercise Coach (LLM via Groq)
+
+Groq's free tier allows about 8,000 tokens per minute, so the agents run one at a time
+and the runner waits between them when the last minute's usage is close to the limit.
+"""
 import logging
+import re
 import time
+from collections import deque
+
+import pdfplumber
+from crewai import Crew
+
+from agents import abnormal_agent, doctor, exercise_agent, nutritionist
+from knowledge import exercise_base, nutrition_notes, reference_links
+from report_parser import abnormal_list, findings_table, parse_results
+from task import abnormal_task, exercise_routine, help_patients, nutrition_analysis, question_task
+from tools.tools import BloodTestReportTool
 
 logger = logging.getLogger(__name__)
 
-def select_reports_by_query(query: str, outputs: dict) -> dict:
+# Which agent + task produces each section of the response, in running order.
+SECTIONS = {
+    "answer":           (doctor, question_task),
+    "doctor_report":    (doctor, help_patients),
+    "abnormal_info":    (abnormal_agent, abnormal_task),
+    "nutrition_plan":   (nutritionist, nutrition_analysis),
+    "exercise_routine": (exercise_agent, exercise_routine),
+}
+
+TPM_LIMIT = 8000          # Groq free tier, tokens per minute
+TPM_SAFETY = 7000         # stay below the limit
+EST_TOKENS_PER_AGENT = 2200
+_usage: deque = deque()   # (timestamp, tokens) for the last minute, shared across requests
+
+
+FULL_REPORT = ["doctor_report", "abnormal_info", "nutrition_plan", "exercise_routine"]
+
+
+def sections_for_query(query: str) -> list[str]:
+    """Pick which agents to run.
+
+    - empty or "full analysis"        -> all four specialist agents
+    - about food / about exercise     -> the nutritionist and/or the exercise coach
+    - "what is out of range"          -> the abnormal findings agent
+    - any other specific question     -> the doctor agent answers just that question
     """
-    Return only the pieces of `outputs` that make sense for this query.
-    - summary requests → all four.
-    - range / why‑is‑my‑Hb‑low questions → doctor + abnormal.
-    - nutrition/meal questions → nutrition only.
-    - exercise questions → exercise only.
-    - fallback → doctor + abnormal.
-    """
-    q = query.lower()
+    q = query.lower().strip()
+    if not q:
+        return FULL_REPORT
+    wants_food = any(k in q for k in ("nutrition", "meal", "diet", "food", " eat"))
+    wants_exercise = any(k in q for k in ("exercise", "workout", "yoga", "physical activity", "gym"))
+    wants_full = any(k in q for k in ("full analysis", "full report", "complete", "everything", "all four", "summary", "summarise", "summarize", "overview"))
+    wants_abnormal = any(k in q for k in ("out of range", "out-of-range", "abnormal", "which results", "what is wrong"))
+    if wants_full or (wants_food and wants_exercise):
+        return FULL_REPORT
+    if wants_food:
+        return ["nutrition_plan"]
+    if wants_exercise:
+        return ["exercise_routine"]
+    if wants_abnormal:
+        return ["abnormal_info"]
+    return ["answer"]
 
-    if any(kw in q for kw in ("summary", "summarise", "overview", "all results")):
-        return {
-            "doctor_report":    outputs["doctor_report"],
-            "abnormal_info":    outputs["abnormal_info"],
-            "nutrition_plan":   outputs["nutrition_plan"],
-            "exercise_routine": outputs["exercise_routine"],
-        }
 
-    # 2) blood‑range / why low‑hb
-    if any(kw in q for kw in ("range", "why my hb", "hemoglobin", "low", "high", "elevation", "deficiency")):
-        return {
-            "doctor_report": outputs["doctor_report"],
-            "abnormal_info": outputs["abnormal_info"],
-        }
+def _tokens_last_minute() -> int:
+    now = time.time()
+    while _usage and now - _usage[0][0] > 60:
+        _usage.popleft()
+    return sum(t for _, t in _usage)
 
-    # 3) nutrition only
-    if any(kw in q for kw in ("nutrition", "meal", "diet", "nutrient", "food plan")):
-        return {"nutrition_plan": outputs["nutrition_plan"]}
 
-    # 4) exercise only
-    if any(kw in q for kw in ("exercise", "workout", "routine", "physical activity")):
-        return {"exercise_routine": outputs["exercise_routine"]}
+def _wait_for_budget(needed: int) -> None:
+    """Sleep until the last minute's usage leaves room for `needed` tokens."""
+    while _usage and _tokens_last_minute() + needed > TPM_SAFETY:
+        wait = 61 - (time.time() - _usage[0][0])
+        logger.info("Pacing for Groq's token limit: waiting %.0f s", max(wait, 1))
+        time.sleep(max(wait, 1))
 
-    # 5) fallback to doctor + abnormal
-    return {
-        "doctor_report": outputs["doctor_report"],
-        "abnormal_info": outputs["abnormal_info"],
-    }
+
+def _retry_wait_seconds(error: Exception) -> float | None:
+    """If Groq says we hit the rate limit, return how long to wait before retrying."""
+    text = str(error)
+    if "rate_limit" not in text.lower() and "ratelimit" not in text.lower():
+        return None
+    m = re.search(r"try again in ([0-9.]+)s", text)
+    wait = float(m.group(1)) if m else 20.0
+    return min(max(wait + 2, 5.0), 40.0)
+
+
+def _run_one(key: str, inputs: dict) -> str:
+    agent, task = SECTIONS[key]
+    for attempt in (1, 2):
+        _wait_for_budget(EST_TOKENS_PER_AGENT)
+        try:
+            result = Crew(agents=[agent], tasks=[task], process="sequential").kickoff(inputs)
+            used = getattr(getattr(result, "token_usage", None), "total_tokens", 0) or EST_TOKENS_PER_AGENT
+            _usage.append((time.time(), used))
+            return (result.raw or "").strip() or f"No {key.replace('_', ' ')} generated."
+        except Exception as e:
+            if "no content" in str(e).lower() and attempt == 1:
+                # reasoning models occasionally return an empty answer; one retry usually fixes it
+                logger.warning("Empty answer from the model on %s; retrying once", key)
+                _usage.append((time.time(), EST_TOKENS_PER_AGENT))
+                continue
+            wait = _retry_wait_seconds(e)
+            if wait is not None:
+                _usage.append((time.time(), EST_TOKENS_PER_AGENT))
+                if attempt == 1:
+                    logger.warning("Groq rate limit hit on %s; retrying in %.0f s", key, wait)
+                    time.sleep(wait)
+                    continue
+                return ("The free AI quota is busy right now (Groq allows about 8,000 tokens per minute). "
+                        "Please try again in a minute.")
+            logger.exception("Error running %s.", key)
+            return f"Error during analysis: {e}"
+    return f"No {key.replace('_', ' ')} generated."
 
 
 def run_crew_pipeline(query: str, file_path: str) -> dict:
-    """
-    Runs the CrewAI pipeline and returns a dict with selected report sections
-    based on the query intent.
-    """
-    # Instantiate the custom PDF reading tool
+    """Parse and flag the report in code, then run the agents this query needs."""
     tool = BloodTestReportTool()
-
     try:
         pdf_text = tool.run(file_path)
     except AttributeError:
         pdf_text = tool._run(file_path)
 
-    # Prepare inputs for the CrewAI pipeline
+    try:
+        with pdfplumber.open(file_path) as pdf:
+            full_text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+    except Exception:
+        full_text = pdf_text
+    rows = parse_results(full_text)
+
+    if rows:
+        table, abnormal = findings_table(rows), abnormal_list(rows)
+    else:  # unknown layout: fall back to the capped raw text
+        table = "Could not parse a results table. Raw report text:\n" + pdf_text
+        abnormal = "Unknown: no results could be parsed from this report."
+
     inputs = {
         "query": query,
         "report_text": pdf_text,
+        "findings_table": table,
+        "abnormal_list": abnormal,
+        "nutrition_notes": nutrition_notes(rows),
+        "exercise_base": exercise_base(),
     }
 
-    # Instantiate the CrewAI pipeline
-    crew = Crew(
-        agents=[doctor, abnormal_agent, nutritionist, exercise_agent],
-        tasks=[help_patients, abnormal_task, nutrition_analysis, exercise_routine],
-        process="sequential",
-    )
-    # Default outputs
-    outputs = {
-        "doctor_report":    "No doctor analysis generated.",
-        "abnormal_info":    "No abnormal info generated.",
-        "nutrition_plan":   "No nutrition plan generated.",
-        "exercise_routine": "No exercise routine generated.",
-    }
+    outputs = {}
+    for key in sections_for_query(query):
+        outputs[key] = _run_one(key, inputs)
 
-    try:
-        time.sleep(1)
-        results = crew.kickoff(inputs)
-        result_dict = results.dict()
-        tasks = result_dict.get("tasks_output", [])
+    # Reference links come from the curated link list in tools.py, added in code.
+    links = reference_links(rows)
+    if links and "abnormal_info" in outputs:
+        outputs["abnormal_info"] += "\n\nRead more:\n" + links
 
-        # Assign in order
-        if len(tasks) > 0 and tasks[0].get("raw"):
-            outputs["doctor_report"] = tasks[0]["raw"].strip()
-        if len(tasks) > 1 and tasks[1].get("raw"):
-            outputs["abnormal_info"] = tasks[1]["raw"].strip()
-        if len(tasks) > 2 and tasks[2].get("raw"):
-            outputs["nutrition_plan"] = tasks[2]["raw"].strip()
-        if len(tasks) > 3 and tasks[3].get("raw"):
-            outputs["exercise_routine"] = tasks[3]["raw"].strip()
-
-    except Exception as e:
-        logger.exception("Error running crew pipeline.")
-        outputs["doctor_report"] = f"Error during analysis: {e}"
-
-    # Filter outputs based on query intent
-    filtered = select_reports_by_query(query, outputs)
-    return filtered
+    return outputs

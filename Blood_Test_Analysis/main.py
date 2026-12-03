@@ -1,5 +1,8 @@
 from fastapi import FastAPI, File, UploadFile, Form, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from datetime import date
 from typing import Optional
 import os
 import uuid
@@ -11,6 +14,28 @@ from crew_runner import run_crew_pipeline
 from database import reports_collection  
 
 app = FastAPI(title="Blood Test Report Analyser")
+
+# Let the portfolio site call this API from the browser.
+ALLOWED_ORIGINS = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "*").split(",")]
+app.add_middleware(CORSMiddleware, allow_origins=ALLOWED_ORIGINS, allow_methods=["GET", "POST"], allow_headers=["*"])
+
+# Public demo guard: cap analyses per day and upload size so nobody burns the Groq quota.
+DAILY_LIMIT = int(os.getenv("DAILY_LIMIT", "30"))
+MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+_usage = {"day": date.today(), "count": 0}
+
+
+def check_daily_limit():
+    if _usage["day"] != date.today():
+        _usage["day"], _usage["count"] = date.today(), 0
+    if _usage["count"] >= DAILY_LIMIT:
+        raise HTTPException(status_code=429, detail=f"Daily demo limit of {DAILY_LIMIT} analyses reached. Try again tomorrow.")
+    _usage["count"] += 1
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "analyses_today": _usage["count"], "daily_limit": DAILY_LIMIT}
 
 
 logger = logging.getLogger(__name__)
@@ -53,6 +78,11 @@ async def analyze_blood_report(
     file_path = os.path.join(data_dir, f'blood_test_report_{file_id}.pdf')
 
     content = await file.read()
+    if len(content) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="PDF too large (max 2 MB).")
+    if not content.startswith(b"%PDF"):
+        raise HTTPException(status_code=400, detail="Please upload a PDF file.")
+    check_daily_limit()
     with open(file_path, 'wb') as f:
         f.write(content)
 
@@ -60,7 +90,8 @@ async def analyze_blood_report(
 
     # 2) Run pipeline (returns filtered sections)
     try:
-        reports = run_crew_pipeline(query=query.strip(), file_path=file_path)
+        # CrewAI is blocking: run it in a worker thread so the server stays responsive.
+        reports = await run_in_threadpool(run_crew_pipeline, query=query.strip(), file_path=file_path)
     except Exception as e:
         logger.exception("Error during report analysis.")
         raise HTTPException(status_code=502, detail=f"Pipeline error: {e}")
@@ -106,4 +137,4 @@ async def analyze_blood_report(
 
 if __name__ == '__main__':
     import uvicorn
-    uvicorn.run('main:app', host='0.0.0.0', port=8000, reload=True)
+    uvicorn.run('main:app', host='0.0.0.0', port=int(os.getenv('PORT', 8000)))

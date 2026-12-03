@@ -1,5 +1,14 @@
-# ✅ Project Setup and Execution Guide
-## 🔧 Project Installation
+﻿# Blood Report Analyzer: multi-agent AI on lab reports
+
+**Live demo:** https://anjalik112.github.io/#lab-blood
+**API:** https://askulkarniii-blood-report-api.hf.space/docs
+
+- Results are parsed and flagged **in code** (`report_parser.py`) against the reference ranges printed on each report. The LLM never decides whether a value is high or low.
+- Four CrewAI agents: **Doctor**, **Abnormal findings**, **Nutritionist** and **Exercise coach**. Each gets only its own curated knowledge (`knowledge.py`, built on `tools/tools.py`).
+- A question goes to just the agent it needs; an empty question runs all four.
+- Runs on Groq's free tier: agents are paced to stay under 8,000 tokens/minute, with a retry on rate limits and on empty answers from the reasoning model.
+# âœ… Project Setup and Execution Guide
+## ðŸ”§ Project Installation
 
 **1. Download & Extract Project**  
 - Download the ZIP file from the provided link.  
@@ -30,9 +39,9 @@ CELERY_BROKER_URL="redis://localhost:6379/0"
 CELERY_RESULT_BACKEND="redis://localhost:6379/0"
 ```
 ---
-## ✅ Summary of Bugs Fixed and Improvements
+## âœ… Summary of Bugs Fixed and Improvements
 
-### ✅ **main.py**
+### âœ… **main.py**
 
 | Issue                           | Solution                                             |
 |---------------------------------|------------------------------------------------------|
@@ -43,7 +52,7 @@ CELERY_RESULT_BACKEND="redis://localhost:6379/0"
 | Poor error handling             | Added specific try/excepts and logs                  |
 | Temp file cleanup issues        | Improved with safe deletion + logs                   |
 ---
-### ✅ **agents.py**
+### âœ… **agents.py**
 
 | Issue                               | Solution                                              |
 |-------------------------------------|-------------------------------------------------------|
@@ -52,12 +61,12 @@ CELERY_RESULT_BACKEND="redis://localhost:6379/0"
 | Excessive token use with multiple agents | Disabled nutrition/exercise agents temporarily |
 | No docs/comments                    | Added documentation                                   |
 
-✅ **Active Agents:**
+âœ… **Active Agents:**
 
-- Senior Doctor → Analyzes blood reports
-- Verifier → Validates report type
+- Senior Doctor â†’ Analyzes blood reports
+- Verifier â†’ Validates report type
 ---
-### ✅ **task.py**
+### âœ… **task.py**
 
 | Issue                        | Solution                                            |
 |------------------------------|-----------------------------------------------------|
@@ -66,13 +75,13 @@ CELERY_RESULT_BACKEND="redis://localhost:6379/0"
 | All tasks on Doctor agent    | Split tasks among specialized agents               |
 | Repetitive task code         | Introduced `create_task` helper function            |
 
-✅ New Features:
+âœ… New Features:
 
 - Medical summaries
 - Abnormal findings detection
 - Celery support for background processing
 ---
-### ✅ **tools.py**
+### âœ… **tools.py**
 
 | Issue                            | Solution                                                |
 |----------------------------------|---------------------------------------------------------|
@@ -83,13 +92,13 @@ CELERY_RESULT_BACKEND="redis://localhost:6379/0"
 | Double newlines in text          | Added text cleaning                                     |
 | Token overflow from large PDFs   | Truncate to safe character limit (~3000)                |
 
-✅ New Tools:
+âœ… New Tools:
 
-- **BloodTestReportTool** → Extracts text from PDFs
-- **SerperDevTool** → Placeholder for web search
-- **NutritionTool/ExerciseTool** → Structured but disabled until future work
+- **BloodTestReportTool** â†’ Extracts text from PDFs
+- **SerperDevTool** â†’ Placeholder for web search
+- **NutritionTool/ExerciseTool** â†’ Structured but disabled until future work
 ---
-### ✅ **crew_pipeline.py** (New File)
+### âœ… **crew_pipeline.py** (New File)
 
 | Purpose                           | Details                                               |
 |-----------------------------------|-------------------------------------------------------|
@@ -97,7 +106,7 @@ CELERY_RESULT_BACKEND="redis://localhost:6379/0"
 | Handles PDF reading, tasks, agent calls | Keeps FastAPI routes clean                    |
 | Improves error handling           | Logs all pipeline exceptions                          |
 ---
-### ✅ **celery_config.py** (New File)---Bonus task
+### âœ… **celery_config.py** (New File)---Bonus task
 
 | Purpose                       | Details                                             |
 |-------------------------------|-----------------------------------------------------|
@@ -106,21 +115,21 @@ CELERY_RESULT_BACKEND="redis://localhost:6379/0"
 | Easily extendable for heavy workloads | Add workers as needed                      |
 ---
 
-### ✅ MongoDB Integration---Bonus Task
-✅ **Saves:**
+### âœ… MongoDB Integration---Bonus Task
+âœ… **Saves:**
 
 - user_name
 - query
 - analysis
 - original_file_name
 - timestamp
-✅ **Benefits:**
+âœ… **Benefits:**
 - Auditing & traceability
 - Search previous reports
 - Ready for dashboards
 ---
 
-## ✅ How to Run the Project
+## âœ… How to Run the Project
 
 ### Start FastAPI
 
@@ -144,15 +153,15 @@ In a new terminal:
 celery -A Blood_Test_Analysis.celery_config.celery_app worker --loglevel=info
 ```
 ---
-## ✅ How to Use the API
+## âœ… How to Use the API
 
-### Option 1 – cURL
+### Option 1 â€“ cURL
 ```bash
 curl -X POST "http://127.0.0.1:8000/analyze" \
   -F "file=@path/to/your/blood_test_report.pdf" \
   -F "query="YOUR_QUERY"
 ```
-✅ Example Response:
+âœ… Example Response:
 
 ```json
 {
@@ -165,7 +174,7 @@ curl -X POST "http://127.0.0.1:8000/analyze" \
 }
 ```
 ---
-### Option 2 – Streamlit Frontend
+### Option 2 â€“ Streamlit Frontend
 Run:
 ```bash
 streamlit run path/to/your/streamlit_script.py
@@ -174,17 +183,17 @@ Then visit:
 ```
 http://localhost:8501
 ```
-✅ Upload PDF → Enter Query → See Results
-## ✅ Benefits of Each Approach
+âœ… Upload PDF â†’ Enter Query â†’ See Results
+## âœ… Benefits of Each Approach
 
 | Method       | Best For                           |
 |--------------|-------------------------------------|
 | **cURL**     | Quick testing & automation         |
 | **Streamlit**| Easy UI for non-developers         |
 
-✅ **That’s it!** System is ready for reliable, professional blood test analysis.
+âœ… **Thatâ€™s it!** System is ready for reliable, professional blood test analysis.
 
-## ✅ Sample Outputs
+## âœ… Sample Outputs
 
 ### MongoDB Output
 
@@ -193,4 +202,5 @@ http://localhost:8501
 ### Streamlit Output
 
 ![Streamlit Output](Blood_Test_Analysis/output/img/Streamlit_output.png)
+
 

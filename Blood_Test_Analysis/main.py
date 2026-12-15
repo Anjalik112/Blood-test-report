@@ -8,6 +8,7 @@ import os
 import uuid
 from datetime import datetime
 import logging
+import time
 import pdfplumber
 from crew_runner import run_crew_pipeline  
 
@@ -86,9 +87,11 @@ async def analyze_blood_report(
     with open(file_path, 'wb') as f:
         f.write(content)
 
-    user_name = extract_user_name_from_pdf(file_path)
+    # The name is only read when reports are saved to a database (never on the public demo).
+    user_name = extract_user_name_from_pdf(file_path) if reports_collection is not None else None
 
     # 2) Run pipeline (returns filtered sections)
+    t0 = time.perf_counter()
     try:
         # CrewAI is blocking: run it in a worker thread so the server stays responsive.
         reports = await run_in_threadpool(run_crew_pipeline, query=query.strip(), file_path=file_path)
@@ -113,25 +116,24 @@ async def analyze_blood_report(
         'report_id':            None,
     }
 
-    # 4) Insert into MongoDB
-    try:
-        result = await reports_collection.insert_one(document)
-        document['report_id'] = str(result.inserted_id)
-    except Exception as db_err:
-        logger.exception("Error saving to MongoDB.")
-        document['db_error'] = str(db_err)
+    # 4) Save to MongoDB, only when MONGO_URI is set (the public demo stores nothing)
+    if reports_collection is not None:
+        try:
+            result = await reports_collection.insert_one(document)
+            document['report_id'] = str(result.inserted_id)
+        except Exception as db_err:
+            logger.exception("Error saving to MongoDB.")
+            document['db_error'] = str(db_err)
 
     # 5) Construct response
     response = {
         'status':         'success',
-        'user_name':      document['user_name'],
         'query':          document['query'],
         **{k: document[k] for k in reports.keys()},
         'file_processed': document['original_file_name'],
         'report_id':      document['report_id'],
+        'elapsed_ms':     round((time.perf_counter() - t0) * 1000),
     }
-    if document.get('db_error'):
-        response['db_error'] = document['db_error']
 
     return JSONResponse(content=response)
 

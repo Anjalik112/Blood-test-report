@@ -1,0 +1,467 @@
+{
+ "lalpath_dummy_cbc.pdf": {
+  "source": "Lal PathLabs dummy report (already in this repo as data/blood_test_report_1.pdf); labelled by hand",
+  "rows": [
+   {
+    "test": "Hemoglobin",
+    "value": 15.0,
+    "status": "normal"
+   },
+   {
+    "test": "Packed Cell Volume (PCV)",
+    "value": 45.0,
+    "status": "normal"
+   },
+   {
+    "test": "RBC Count",
+    "value": 4.5,
+    "status": "at limit"
+   },
+   {
+    "test": "MCV",
+    "value": 90.0,
+    "status": "normal"
+   },
+   {
+    "test": "MCH",
+    "value": 32.0,
+    "status": "at limit"
+   },
+   {
+    "test": "MCHC",
+    "value": 33.0,
+    "status": "normal"
+   },
+   {
+    "test": "Red Cell Distribution Width (RDW)",
+    "value": 14.0,
+    "status": "at limit"
+   },
+   {
+    "test": "Total Leukocyte Count (TLC)",
+    "value": 8.0,
+    "status": "normal"
+   },
+   {
+    "test": "Segmented Neutrophils",
+    "value": 60.0,
+    "status": "normal"
+   },
+   {
+    "test": "Lymphocytes",
+    "value": 30.0,
+    "status": "normal"
+   },
+   {
+    "test": "Monocytes",
+    "value": 5.0,
+    "status": "normal"
+   },
+   {
+    "test": "Eosinophils",
+    "value": 5.0,
+    "status": "normal"
+   },
+   {
+    "test": "Basophils",
+    "value": 0.0,
+    "status": "normal"
+   },
+   {
+    "test": "Neutrophils",
+    "value": 4.8,
+    "status": "normal"
+   },
+   {
+    "test": "Lymphocytes",
+    "value": 2.4,
+    "status": "normal"
+   },
+   {
+    "test": "Monocytes",
+    "value": 0.4,
+    "status": "normal"
+   },
+   {
+    "test": "Eosinophils",
+    "value": 0.4,
+    "status": "normal"
+   },
+   {
+    "test": "Basophils",
+    "value": 0.0,
+    "status": "low"
+   },
+   {
+    "test": "Platelet Count",
+    "value": 200.0,
+    "status": "normal"
+   },
+   {
+    "test": "Mean Platelet Volume",
+    "value": 10.0,
+    "status": "normal"
+   }
+  ]
+ },
+ "drlogy_sample_cbc.pdf": {
+  "source": "Drlogy sample report (already in this repo as data/report2.pdf); labelled by hand",
+  "rows": [
+   {
+    "test": "Hemoglobin (Hb)",
+    "value": 12.5,
+    "status": "low"
+   },
+   {
+    "test": "Total RBC count",
+    "value": 5.2,
+    "status": "normal"
+   },
+   {
+    "test": "Packed Cell Volume (PCV)",
+    "value": 57.5,
+    "status": "high"
+   },
+   {
+    "test": "Mean Corpuscular Volume (MCV)",
+    "value": 87.75,
+    "status": "normal"
+   },
+   {
+    "test": "MCH",
+    "value": 27.2,
+    "status": "normal"
+   },
+   {
+    "test": "MCHC",
+    "value": 32.8,
+    "status": "normal"
+   },
+   {
+    "test": "RDW",
+    "value": 13.6,
+    "status": "normal"
+   },
+   {
+    "test": "Total WBC count",
+    "value": 9000.0,
+    "status": "normal"
+   },
+   {
+    "test": "Neutrophils",
+    "value": 60.0,
+    "status": "normal"
+   },
+   {
+    "test": "Lymphocytes",
+    "value": 31.0,
+    "status": "normal"
+   },
+   {
+    "test": "Eosinophils",
+    "value": 1.0,
+    "status": "normal"
+   },
+   {
+    "test": "Monocytes",
+    "value": 7.0,
+    "status": "normal"
+   },
+   {
+    "test": "Basophils",
+    "value": 1.0,
+    "status": "normal"
+   },
+   {
+    "test": "Platelet Count",
+    "value": 150000.0,
+    "status": "at limit"
+   }
+  ]
+ },
+ "bharat_labs_dummy_6pages.pdf": {
+  "source": "Bharat Labs public dummy report (6 pages; not committed, put it in ../lab_samples/); labelled by hand",
+  "rows": [
+   {
+    "test": "HEMOGLOBIN",
+    "value": 13.2,
+    "status": "normal"
+   },
+   {
+    "test": "HEMATOCRIT",
+    "value": 45.2,
+    "status": "normal"
+   },
+   {
+    "test": "RBC COUNT",
+    "value": 4.56,
+    "status": "normal"
+   },
+   {
+    "test": "MCV",
+    "value": 83.5,
+    "status": "normal"
+   },
+   {
+    "test": "MCH",
+    "value": 28.5,
+    "status": "normal"
+   },
+   {
+    "test": "MCHC",
+    "value": 32.2,
+    "status": "normal"
+   },
+   {
+    "test": "RDW-CV",
+    "value": 12.3,
+    "status": "normal"
+   },
+   {
+    "test": "RDW-SD",
+    "value": 39.7,
+    "status": "normal"
+   },
+   {
+    "test": "PLATELET COUNT",
+    "value": 155.0,
+    "status": "normal"
+   },
+   {
+    "test": "MEAN PLATELET VOLUME(MPV)",
+    "value": 9.5,
+    "status": "normal"
+   },
+   {
+    "test": "PLATELET DISTRIBUTION WIDTH",
+    "value": 12.3,
+    "status": "normal"
+   },
+   {
+    "test": "PLATELETCRIT (PCT)",
+    "value": 0.2,
+    "status": "normal"
+   },
+   {
+    "test": "TOTAL LEUCOCYTE COUNT (WBC)",
+    "value": 8.2,
+    "status": "normal"
+   },
+   {
+    "test": "NEUTROPHILS",
+    "value": 70.2,
+    "status": "normal"
+   },
+   {
+    "test": "LYMPHOCYTES",
+    "value": 25.3,
+    "status": "normal"
+   },
+   {
+    "test": "MONOCYTES",
+    "value": 2.3,
+    "status": "normal"
+   },
+   {
+    "test": "EOSINOPHILS",
+    "value": 1.2,
+    "status": "normal"
+   },
+   {
+    "test": "BASOPHILS",
+    "value": 0.2,
+    "status": "normal"
+   },
+   {
+    "test": "ABSOLUTE NEUTROPHIL COUNT",
+    "value": 5.76,
+    "status": "normal"
+   },
+   {
+    "test": "ABSOLUTE LYMPHOCYTE COUNT",
+    "value": 2.07,
+    "status": "normal"
+   },
+   {
+    "test": "ABSOLUTE MONOCYTE COUNT",
+    "value": 0.19,
+    "status": "low"
+   },
+   {
+    "test": "ABSOLUTE EOSINOPHIL COUNT",
+    "value": 0.1,
+    "status": "normal"
+   },
+   {
+    "test": "ABSOLUTE BASOPHIL COUNT",
+    "value": 0.02,
+    "status": "at limit"
+   },
+   {
+    "test": "GLUCOSE RANDOM",
+    "value": 102.3,
+    "status": "normal"
+   },
+   {
+    "test": "UREA",
+    "value": 22.0,
+    "status": "normal"
+   },
+   {
+    "test": "CREATININE",
+    "value": 0.62,
+    "status": "normal"
+   },
+   {
+    "test": "PH",
+    "value": 6.0,
+    "status": "normal"
+   },
+   {
+    "test": "SPECIFIC GRAVITY",
+    "value": 1.01,
+    "status": "normal"
+   },
+   {
+    "test": "THYROID STIMULATING HORMONE",
+    "value": 1.56,
+    "status": "normal"
+   }
+  ]
+ },
+ "synthetic_lipid_lft_kft.pdf": {
+  "source": "synthetic (this script)",
+  "rows": [
+   {
+    "test": "Total Cholesterol",
+    "value": 232,
+    "status": "high"
+   },
+   {
+    "test": "Triglycerides",
+    "value": 150,
+    "status": "at limit"
+   },
+   {
+    "test": "HDL Cholesterol",
+    "value": 36,
+    "status": "low"
+   },
+   {
+    "test": "LDL Cholesterol",
+    "value": 151,
+    "status": "high"
+   },
+   {
+    "test": "VLDL Cholesterol",
+    "value": 30,
+    "status": "normal"
+   },
+   {
+    "test": "Non-HDL Cholesterol",
+    "value": 196,
+    "status": "high"
+   },
+   {
+    "test": "SGPT (ALT)",
+    "value": 52,
+    "status": "high"
+   },
+   {
+    "test": "SGOT (AST)",
+    "value": 28,
+    "status": "normal"
+   },
+   {
+    "test": "Bilirubin Total",
+    "value": 1.2,
+    "status": "at limit"
+   },
+   {
+    "test": "Albumin",
+    "value": 4.1,
+    "status": "normal"
+   },
+   {
+    "test": "Urea",
+    "value": 18,
+    "status": "normal"
+   },
+   {
+    "test": "Creatinine",
+    "value": 1.42,
+    "status": "high"
+   },
+   {
+    "test": "Uric Acid",
+    "value": 7.0,
+    "status": "at limit"
+   },
+   {
+    "test": "Sodium",
+    "value": 138,
+    "status": "normal"
+   },
+   {
+    "test": "Potassium",
+    "value": 3.4,
+    "status": "low"
+   },
+   {
+    "test": "Vitamin D (25-OH)",
+    "value": 18,
+    "status": "low"
+   },
+   {
+    "test": "HbA1c",
+    "value": 6.1,
+    "status": "high"
+   }
+  ]
+ },
+ "synthetic_critical_cbc.pdf": {
+  "source": "synthetic (this script)",
+  "rows": [
+   {
+    "test": "Haemoglobin",
+    "value": 6.4,
+    "status": "low"
+   },
+   {
+    "test": "Total Leucocyte Count",
+    "value": 32500,
+    "status": "high"
+   },
+   {
+    "test": "Platelet Count",
+    "value": 38000,
+    "status": "low"
+   },
+   {
+    "test": "RBC Count",
+    "value": 2.9,
+    "status": "low"
+   },
+   {
+    "test": "MCV",
+    "value": 72,
+    "status": "low"
+   },
+   {
+    "test": "Neutrophils",
+    "value": 82,
+    "status": "high"
+   },
+   {
+    "test": "Lymphocytes",
+    "value": 12,
+    "status": "low"
+   },
+   {
+    "test": "Glucose Random",
+    "value": 468,
+    "status": "high"
+   }
+  ]
+ }
+}

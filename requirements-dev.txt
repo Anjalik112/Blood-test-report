@@ -1,0 +1,4 @@
+# For tests and the parser eval only (not needed on the Space)
+pytest==8.4.2
+pdfplumber==0.11.10
+reportlab==4.4.4

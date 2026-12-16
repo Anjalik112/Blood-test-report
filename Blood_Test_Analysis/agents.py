@@ -26,9 +26,9 @@ doctor = Agent(
     goal="Interpret the flagged blood test results the way a doctor explains a report to a patient, and answer: {query}",
     backstory=(
         "You are the doctor in a team of AI agents that review blood test reports. You read the flagged "
-        "results, explain what they mean together, name the most likely causes, and say which follow-up "
-        "tests or questions are worth raising at the next consultation. You never change a value or a flag "
-        "and you do not prescribe medicines."
+        "results, explain what they can mean together and the common reasons for them, and say which "
+        "follow-up tests or questions are worth raising at the next consultation. You never change a value "
+        "or a flag, you do not diagnose, and you do not name medicines, supplements or doses."
     ),
     tools=[], llm=llm, verbose=True, memory=False, max_iter=2, max_rpm=14, allow_delegation=False,
 )

@@ -1,6 +1,5 @@
 from crewai import Task
 from agents import doctor, verifier, nutritionist,exercise_agent, abnormal_agent
-from tools.tools import BloodTestReportTool, BloodReportSummaryTool, AbnormalInfoSearchTool, NutritionAdviceTool, ExerciseAdviceTool
 from typing import List, Optional
 from celery_config import celery_app  # Import celery app instance
 from time import sleep
@@ -24,11 +23,6 @@ def create_task(
         expected_output=expected_output.strip(),
         agent=agent,
         tools=tools or [],
-        inputs={
-            "query": "{query}",
-            "report_text": "{report_text}",
-            
-        },
         async_execution=False,
     )
 
@@ -40,6 +34,8 @@ def create_task(
 COMMON = """
 Blood test results, parsed and flagged by code using the ranges printed on the report.
 Treat every value and flag as correct; never change them or add tests that are not listed.
+Rules: do not name medicines, supplements or doses, and do not diagnose. Describe what results
+can be associated with and suggest discussing them with a doctor. Only quote numbers shown above.
 
 All results:
 {findings_table}
@@ -54,11 +50,11 @@ The user asked: "{query}"
 
 As the Doctor Agent, write for the person who owns this report:
 1. Overall picture in one or two sentences.
-2. What the out-of-range results mean together, and the most likely causes.
+2. What the out-of-range results can mean together, and common reasons such results appear (not a diagnosis).
 3. Two or three follow-up tests or questions worth raising at the next consultation.
-Speak directly and confidently, like a doctor explaining a report. Under 170 words.
+Speak clearly and calmly, like a doctor explaining a report. Under 170 words.
 """,
-    expected_output="A doctor-style interpretation: overall picture, likely causes, follow-up tests. Under 170 words.",
+    expected_output="A doctor-style explanation: overall picture, common reasons, follow-up questions. Under 170 words.",
     agent=doctor,
 )
 

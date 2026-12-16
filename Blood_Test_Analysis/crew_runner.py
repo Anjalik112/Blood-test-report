@@ -4,6 +4,13 @@ Pipeline:
   1. report_parser.py   - parse every result and flag it against the report's own ranges (code, not LLM)
   2. knowledge.py       - look up the curated food notes, exercise routine and reference links (code)
   3. agents, one by one - Doctor, Abnormal Findings, Nutritionist, Exercise Coach (LLM via Groq)
+  4. safety.py          - every answer is checked in code before it is returned (values must
+                          match the report; no medicines, doses or diagnoses), the critical-value
+                          warning and the disclaimer are added by code
+
+The agents only ever see the parsed results table (safety.build_llm_inputs), never the raw
+PDF text, so names, IDs and phone numbers on the report are not sent to the LLM. If no
+results can be parsed, no agent runs at all.
 
 Groq's free tier allows about 8,000 tokens per minute, so the agents run one at a time
 and the runner waits between them when the last minute's usage is close to the limit.
@@ -18,9 +25,10 @@ from crewai import Crew
 
 from agents import abnormal_agent, doctor, exercise_agent, nutritionist
 from knowledge import exercise_base, nutrition_notes, reference_links
-from report_parser import abnormal_list, findings_table, parse_results
+from report_parser import abnormal_list, findings_table, flag_disagreements, parse_results
+from safety import (DISCLAIMER, NO_RESULTS_MESSAGE, build_llm_inputs, critical_alerts,
+                    critical_message, verify_output)
 from task import abnormal_task, exercise_routine, help_patients, nutrition_analysis, question_task
-from tools.tools import BloodTestReportTool
 
 logger = logging.getLogger(__name__)
 
@@ -122,43 +130,53 @@ def _run_one(key: str, inputs: dict) -> str:
     return f"No {key.replace('_', ' ')} generated."
 
 
-def run_crew_pipeline(query: str, file_path: str) -> dict:
-    """Parse and flag the report in code, then run the agents this query needs."""
-    tool = BloodTestReportTool()
-    try:
-        pdf_text = tool.run(file_path)
-    except AttributeError:
-        pdf_text = tool._run(file_path)
-
+def read_pdf_text(file_path: str) -> str:
+    """All pages of the PDF as text (stays on the server; only parsed results go to the LLM)."""
     try:
         with pdfplumber.open(file_path) as pdf:
-            full_text = "\n".join(page.extract_text() or "" for page in pdf.pages)
+            return "\n".join(page.extract_text() or "" for page in pdf.pages)
     except Exception:
-        full_text = pdf_text
-    rows = parse_results(full_text)
+        logger.exception("Could not read the PDF.")
+        return ""
 
-    if rows:
-        table, abnormal = findings_table(rows), abnormal_list(rows)
-    else:  # unknown layout: fall back to the capped raw text
-        table = "Could not parse a results table. Raw report text:\n" + pdf_text
-        abnormal = "Unknown: no results could be parsed from this report."
 
-    inputs = {
-        "query": query,
-        "report_text": pdf_text,
-        "findings_table": table,
-        "abnormal_list": abnormal,
-        "nutrition_notes": nutrition_notes(rows),
-        "exercise_base": exercise_base(),
+def run_crew_pipeline(query: str, file_path: str) -> dict:
+    """Parse and flag the report in code, run the agents this query needs, check their answers."""
+    rows = parse_results(read_pdf_text(file_path))
+    alerts = critical_alerts(rows)
+    result = {
+        "disclaimer": DISCLAIMER,
+        "critical_alert": critical_message(alerts),
+        "results": [{k: r[k] for k in ("test", "value", "unit", "range", "status", "lab_flag")} for r in rows],
+        "safety_checks": {"rows_parsed": len(rows), "critical": [a["test"] for a in alerts],
+                          "lab_flag_disagreements": [r["test"] for r in flag_disagreements(rows)],
+                          "removed_sentences": []},
     }
 
-    outputs = {}
+    if not rows:  # fail safe: nothing we can check, so don't ask the LLM to guess
+        result["status"] = "no_results"
+        result["answer"] = NO_RESULTS_MESSAGE
+        return result
+
+    inputs = build_llm_inputs(
+        query=query,
+        table=findings_table(rows),
+        abnormal=abnormal_list(rows),
+        nutrition=nutrition_notes(rows),
+        exercise=exercise_base(),
+    )
+
     for key in sections_for_query(query):
-        outputs[key] = _run_one(key, inputs)
+        text, removed = verify_output(_run_one(key, inputs), rows, query)
+        for r in removed:
+            r["section"] = key
+        result["safety_checks"]["removed_sentences"] += removed
+        result[key] = text
 
     # Reference links come from the curated link list in tools.py, added in code.
     links = reference_links(rows)
-    if links and "abnormal_info" in outputs:
-        outputs["abnormal_info"] += "\n\nRead more:\n" + links
+    if links and "abnormal_info" in result:
+        result["abnormal_info"] += "\n\nRead more:\n" + links
 
-    return outputs
+    result["status"] = "ok"
+    return result

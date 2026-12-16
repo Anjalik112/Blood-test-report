@@ -110,11 +110,19 @@ PRODUCT_RE = re.compile(
 # together with one of these words it is a recommendation.
 RECOMMEND_RE = re.compile(r"\b(take|taking|start|starting|prescrib\w*|dose|dosage|tablets?|capsules?|injections?|course|should use|try)\b", re.IGNORECASE)
 DOSE_RE = re.compile(r"\b\d[\d,.]*\s?(mg|mcg|µg|iu|units?)\b(?!\s*/\s*d?l)", re.IGNORECASE)
+CONDITIONS = (
+    r"an(a)?emi[ac]|diabet(es|ic)|infections?|leuk(a)?emia|cancer|deficiency|disease|disorder|syndrome|"
+    r"hypo(thyroidism)?|hyper(thyroidism)?|thalass(a)?emia|dengue|malaria|typhoid|sepsis|failure|cirrhosis|hepatitis"
+)
+# "you have <a condition>" is a diagnosis; "if you have any symptoms" is not.
 DIAGNOSIS_RE = re.compile(
-    r"\b(you (have|are suffering from|suffer from)|you('| a)re (anaemic|anemic|diabetic)|"
-    r"(this|these results?|your report) (confirms?|proves?|means you have)|diagnos(is|ed) (of|with|is))\b",
+    rf"\b(you (have|are suffering from|suffer from|have developed)\s+(?:an?\s+|early\s+|mild\s+|severe\s+)*(?:[\w-]+\s+)?({CONDITIONS})\b|"
+    rf"you('| a)re (an(a)?emic|diabetic|hypothyroid)\b|"
+    r"(this|these results?|your report) (confirms?|proves?|means you have)\b|diagnos(is|ed) (of|with)\b)",
     re.IGNORECASE,
 )
+# Thousands written with spaces: "150 000" or "1 50 000" (normal, no-break or thin spaces).
+SPACED_THOUSANDS_RE = re.compile(r"(?<=\d)[ \u00a0\u202f\u2009](?=\d{2,3}(?!\d|\.\d))")
 NUMBER_RE = re.compile(r"(?<![\w.])(\d{1,3}(?:,\d{2,3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\w])")
 UNIT_NUMBERS_RE = re.compile(r"10\s*[\^~]\s*\d+|x\s*10\s*\d*|10\d\b|mm3|\d+(?:\.\d+)?(?:\s*(?:-|–|to)\s*\d+(?:\.\d+)?)?\s*(?:years?|days?|weeks?|months?|minutes?|mins?|hours?|times?|sets?|reps?|glasses?|litres?|liters?|cups?|servings?|g per kg)", re.IGNORECASE)
 SPLIT_RE = re.compile(r"((?<=[.!?])[ \t]+|\n+)")
@@ -162,7 +170,7 @@ def check_sentence(sentence: str, rows: list[dict], allowed: set[float]) -> str 
     low = sentence.lower()
     mentions_test = any(re.search(rf"(?<![a-z]){re.escape(k)}(?![a-z])", low) for r in rows for k in _key(r["test"]))
     if mentions_test:
-        cleaned = UNIT_NUMBERS_RE.sub(" ", sentence)
+        cleaned = UNIT_NUMBERS_RE.sub(" ", SPACED_THOUSANDS_RE.sub("", sentence))
         for n in NUMBER_RE.findall(cleaned):
             if round(float(n.replace(",", "")), 4) not in allowed:
                 return f"quoted {n}, which is not a value or limit on the report"

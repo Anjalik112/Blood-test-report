@@ -21,3 +21,7 @@ env/
 venv/
 __pycache__/
 .env
+
+# Public dummy report used by the parser eval; the lab does not allow reproduction
+Blood_Test_Analysis/evals/samples/bharat_labs_dummy_6pages.pdf
+.pytest_cache/

@@ -72,3 +72,16 @@ def test_verifier_ignores_durations_and_numbers_in_the_question():
     text = "With haemoglobin at 10.8, keep cardio to 15–20 minutes, 3 to 4 times a week, and sleep 8 hours."
     assert verify_output(text, ROWS)[1] == []
     assert verify_output("Your haemoglobin target of 13 is above 10.8.", ROWS, query="Can I reach 13?")[1] == []
+
+
+def test_verifier_live_false_positives_are_kept():
+    # two sentences the live model wrote that an earlier version removed by mistake
+    rows = parse_results("Platelet Count 150000 Borderline 150000 - 410000 cumm")
+    text = ("Your platelet count is 150\u202f000 cumm, which is at the lower end of the reference range (150\u202f000 \u2013 410\u202f000 cumm). "
+            "It is technically within the normal limits, so it may be worth discussing with your clinician if you have any symptoms or risk factors.")
+    assert verify_output(text, rows)[1] == []
+
+
+def test_spaced_thousands_still_checked():
+    rows = parse_results("Platelet Count 150000 Borderline 150000 - 410000 cumm")
+    assert len(verify_output("Your platelet count is 120 000 cumm.", rows)[1]) == 1
